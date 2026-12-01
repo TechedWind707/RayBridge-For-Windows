@@ -6,6 +6,25 @@ Discovers locally installed Raycast extensions, loads their tool definitions, an
 
 ![RayBridge TUI](screenshot.png)
 
+## Status: read this first
+
+Raycast shipped its own **Raycast MCP** server in **v2.13 (November 18, 2026)** — a native, first-party way to let agents drive Raycast extensions. If you have [Raycast Pro](https://www.raycast.com/pro), use that instead of this project. It has first-class access to Raycast's own storage, so it doesn't need token workarounds or API shims.
+
+RayBridge is still useful when:
+
+- **You're on Raycast Free.** The official MCP server is included with Pro only ($10/month). RayBridge is free and MIT.
+- **You want to inspect or extend how bridging works** — the shim layer here is readable and hackable.
+- **You're on Windows and want the port notes** — see [WINDOWS_STATUS.md](WINDOWS_STATUS.md) for exactly what works and what needs a token workaround.
+
+This is a community fork of [jlokos/raybridge](https://github.com/jlokos/raybridge) with a Windows port. It's maintained, not archived.
+
+## Platform support
+
+| Platform | Status | Notes |
+|---|---|---|
+| macOS | Works (upstream) | Full support, including OAuth tokens read from Raycast's encrypted DB |
+| Windows | Partial MVP | Discovery, storage, clipboard and app listing work. OAuth extensions need a token in `preferences.json`. See [WINDOWS_STATUS.md](WINDOWS_STATUS.md) |
+
 ## How it works
 
 1. Scans `~/.config/raycast/extensions/` for installed extensions with `tools` definitions
@@ -20,7 +39,9 @@ Extensions that use Raycast UI APIs (`List`, `Detail`, `Form`, etc.) are support
 
 - [Bun](https://bun.sh)
 - [Raycast](https://raycast.com) installed with extensions
-- `sqlcipher` CLI (for OAuth token access): `brew install sqlcipher`
+- `sqlcipher` CLI (macOS only, for OAuth token access): `brew install sqlcipher`
+
+On Windows you don't need `sqlcipher` — tokens are supplied by you in `preferences.json` instead (see [WINDOWS_STATUS.md](WINDOWS_STATUS.md)).
 
 ### Install
 
@@ -239,13 +260,24 @@ React and JSX runtime are also shimmed with minimal mocks (`createElement` → `
 
 ### Authentication
 
-OAuth tokens are read from Raycast's encrypted SQLite database at:
+**macOS:** OAuth tokens are read from Raycast's encrypted SQLite database at:
 
 ```
 ~/Library/Application Support/com.raycast.macos/raycast-enc.sqlite
 ```
 
 The database key is retrieved from macOS Keychain and derived with a salt via SHA256. Tokens are extracted per-extension and provided to tools through the `OAuth.PKCEClient` shim.
+
+**Windows:** Raycast's encrypted database isn't read (it's private app storage, not a public API). Instead you supply your own token per extension in `~/.config/raybridge/preferences.json`:
+
+```json
+{
+  "github": { "accessToken": "ghp_your_personal_access_token" },
+  "slack":  { "accessToken": "xoxb-your-token" }
+}
+```
+
+`accessToken`, `personalAccessToken`, or `token` all work as the key. This covers any API that accepts a plain bearer token — GitHub PATs, Slack user tokens, Zoom server-to-server tokens. Google tokens expire hourly, so that one stays a stopgap. Full detail in [WINDOWS_STATUS.md](WINDOWS_STATUS.md).
 
 ## MCP tool schema
 
@@ -263,6 +295,19 @@ Tool descriptions include per-tool documentation, parameter details, and any ext
 ## Limitations
 
 - **No interactive UI** — extensions that depend on rendering Lists, Forms, or other visual components to the user won't behave meaningfully
-- **No persistent LocalStorage** — shimmed as no-op; extensions relying on it lose state between calls
+- **No persistent LocalStorage** — shimmed as no-op on macOS; file-backed on Windows (`~/.config/raybridge/storage/`). Either way, state added inside the Raycast app isn't shared
 - **OAuth tokens are not refreshed** — expired tokens will cause failures until Raycast refreshes them
-- **macOS only** — depends on macOS Keychain and Raycast's macOS app paths
+- **Platform gaps** — macOS is the fully supported path (encrypted-DB token reads, Keychain). Windows is a working MVP: discovery, storage, clipboard, app listing and 162 tools smoke-tested, with OAuth handled through your own tokens. Some macOS-only extensions (AppleScript-based, `/Applications` scanners) don't work on Windows by design
+- **Superseded on Pro** — if you have Raycast Pro, the official [Raycast MCP server](https://manual.raycast.com/ai/model-context-protocol#raycast-mcp-server) is native, supported, and better. This project exists for the free tier and for anyone who wants to see how the bridging works
+
+## Support this project
+
+RayBridge is free and always will be (MIT). If it saved you a subscription, the one way to support it is signing up for Raycast through my referral link:
+
+**→ [raycast.com/?via=mazidavid](https://raycast.com/?via=mazidavid)**
+
+That's a referral link — it costs you nothing and I may earn a commission if you subscribe. Not interested? Then just use the free tier and enjoy the repo. Both are fine.
+
+## Credits
+
+Forked from [jlokos/raybridge](https://github.com/jlokos/raybridge) by [Justin Lokos](https://github.com/jlokos). Windows port and maintenance by [David Nsofor (TechedWind707)](https://github.com/TechedWind707).
