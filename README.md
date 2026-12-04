@@ -33,25 +33,163 @@ This is a community fork of [jlokos/raybridge](https://github.com/jlokos/raybrid
 
 Extensions that use Raycast UI APIs (`List`, `Detail`, `Form`, etc.) are supported — the UI components are shimmed to no-ops so the underlying tool logic can execute headlessly. Extensions whose tools perform background work (API calls, data lookups, transformations) work best.
 
-## Setup
+## Setup from zero
 
-### Prerequisites
+Ten minutes, no prior knowledge assumed. Works on Windows 10/11 and macOS. Each step ends with something you can actually check — if the check fails, jump to [Troubleshooting](#troubleshooting).
 
-- [Bun](https://bun.sh)
-- [Raycast](https://raycast.com) installed with extensions
-- `sqlcipher` CLI (macOS only, for OAuth token access): `brew install sqlcipher`
+### What you need first
 
-On Windows you don't need `sqlcipher` — tokens are supplied by you in `preferences.json` instead (see [WINDOWS_STATUS.md](WINDOWS_STATUS.md)).
+| Thing | Why | Where |
+|---|---|---|
+| [Raycast](https://raycast.com) with at least one AI extension installed | That's what RayBridge exposes | raycast.com |
+| [Bun](https://bun.sh) | RayBridge runs on Bun, not Node | step 1 |
+| An MCP client | Something that consumes the tools | Claude Desktop, Claude Code, Cursor, or VS Code |
 
-### Install
+### Step 1 — Install Bun
+
+**Windows** (PowerShell):
+
+```powershell
+powershell -c "irm bun.sh/install.ps1 | iex"
+```
+
+Close that terminal and open a new one (the installer adds Bun to your PATH), then check it:
+
+```powershell
+bun --version
+```
+
+**macOS / Linux**:
+
+```bash
+curl -fsSL https://bun.sh/install | bash
+bun --version
+```
+
+You should see a version number like `1.4.2`. If you get `bun: command not found`, the terminal still has the old PATH — close it completely and reopen.
+
+### Step 2 — Get the code
+
+```bash
+git clone https://github.com/TechedWind707/RayBridge-For-Windows.git
+cd RayBridge-For-Windows
+```
+
+No git? Download the ZIP from the repo page and extract it, then open a terminal in that folder.
+
+### Step 3 — Install dependencies
 
 ```bash
 bun install
 ```
 
-### Configure MCP client
+Takes about 10 seconds. It creates `bun.lock` and `node_modules/`.
 
-**Claude Code** (`~/.claude/settings.json`):
+### Step 4 — Confirm it can see your extensions
+
+This is the single most useful command in the project:
+
+```bash
+bun run list
+```
+
+Real output on my Windows machine:
+
+```
+Extensions dir: C:\Users\spiri\.config\raycast\extensions
+Found 34 extensions with AI tools
+
+ok               anytype                 12 tools
+ok               color-picker             7 tools
+needs token      google-calendar         25 tools
+mac-only parts   github                  20 tools
+...
+```
+
+Read the status column:
+
+| Status | Meaning |
+|---|---|
+| `ok` | Ready to use right now |
+| `needs token` | The extension signs in through Raycast's own OAuth, which RayBridge can't read on Windows. Add your own token in [step 6](#step-6--add-tokens-for-extensions-that-need-them) |
+| `mac-only parts` | Some of the extension's tools use macOS-only APIs. The rest still work |
+
+**If it says `Found 0 extensions`**, Raycast's folder isn't where RayBridge expects. Check it exists:
+
+```powershell
+# Windows
+dir $env:USERPROFILE\.config\raycast\extensions
+```
+
+```bash
+# macOS
+ls ~/.config/raycast/extensions
+```
+
+Windows Raycast installs extensions into `~/.config/raycast/extensions`. If yours lives somewhere else, open an issue with the path and I'll add it.
+
+### Step 5 — Choose what you expose
+
+```bash
+bun run config
+```
+
+An interactive list of every extension and tool. Space toggles, arrows move, `s` saves to `~/.config/raybridge/tools.json`. Everything is enabled by default (blocklist mode) — most people can skip this step entirely and come back when something feels noisy. Twenty-five tools from Google Calendar showing up in your agent's context is exactly the kind of thing you'll want to trim later.
+
+### Step 6 — Add tokens for extensions that need them
+
+Create this file:
+
+- **Windows:** `%USERPROFILE%\.config\raybridge\preferences.json`
+- **macOS / Linux:** `~/.config/raybridge/preferences.json`
+
+```json
+{
+  "github": { "accessToken": "ghp_your_personal_access_token" },
+  "slack":  { "accessToken": "xoxb-your-token" }
+}
+```
+
+Keys are the extension's `name` field. `accessToken`, `personalAccessToken`, or `token` all work. It reloads automatically when you save — no restart.
+
+Where to get the tokens:
+
+- **GitHub** — a fine-grained personal access token (Settings → Developer settings → Tokens).
+- **Slack** — a user token from your own app at `api.slack.com/apps`.
+- **Zoom** — a server-to-server OAuth token.
+- **Google** — stopgap only. Google's tokens expire hourly, so favour a personal OAuth client if you need it long-term.
+
+On **macOS** you usually don't need this file at all: RayBridge reads tokens straight out of Raycast's encrypted database. That path needs the `sqlcipher` CLI — `brew install sqlcipher`. Windows has no equivalent read path (Raycast's encrypted store is private app data), which is why the token file above is the Windows route.
+
+### Step 7 — Connect your MCP client
+
+Pick the client you actually use. The pattern is the same for all of them: run `bun` with the absolute path to `src/index.ts`.
+
+**Claude Desktop** — edit this file:
+
+- **Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
+- **macOS:** `~/Library/Application Support/Claude/claude_desktop_config.json`
+
+```json
+{
+  "mcpServers": {
+    "raybridge": {
+      "command": "C:/Users/YOU/.bun/bin/bun.exe",
+      "args": ["run", "C:/Users/YOU/code/RayBridge-For-Windows/src/index.ts"]
+    }
+  }
+}
+```
+
+Claude Desktop ignores a working directory, so both paths must be absolute — and on Windows it's safest to point at `bun.exe` directly, because GUI apps don't always inherit your PATH. Then **fully quit** Claude Desktop (tray icon → Quit, not just close the window) and reopen it.
+
+**Claude Code** — either run:
+
+```bash
+claude mcp add raybridge -- bun run /absolute/path/to/RayBridge-For-Windows/src/index.ts
+```
+
+or edit `~/.claude/settings.json`:
 
 ```json
 {
@@ -59,13 +197,13 @@ bun install
     "raybridge": {
       "command": "bun",
       "args": ["run", "src/index.ts"],
-      "cwd": "/path/to/raybridge"
+      "cwd": "/absolute/path/to/RayBridge-For-Windows"
     }
   }
 }
 ```
 
-**Cursor** (`~/.cursor/mcp.json`):
+**Cursor** — `~/.cursor/mcp.json`, same shape as Claude Code (with `cwd`):
 
 ```json
 {
@@ -73,15 +211,68 @@ bun install
     "raybridge": {
       "command": "bun",
       "args": ["run", "src/index.ts"],
-      "cwd": "/path/to/raybridge"
+      "cwd": "/absolute/path/to/RayBridge-For-Windows"
     }
   }
 }
 ```
 
-### HTTP Transport
+**VS Code / Copilot** — `.vscode/mcp.json` in any workspace (note `servers`, not `mcpServers`):
 
-The server can also run as an HTTP server for remote MCP clients.
+```json
+{
+  "servers": {
+    "raybridge": {
+      "type": "stdio",
+      "command": "bun",
+      "args": ["run", "/absolute/path/to/RayBridge-For-Windows/src/index.ts"]
+    }
+  }
+}
+```
+
+### Step 8 — Prove it works
+
+Two checks, one fast and one real.
+
+**Fast check** — run the server by hand and hit its health endpoint:
+
+```bash
+bun run src/index.ts --http --port 3111
+```
+
+In a second terminal:
+
+```bash
+curl http://127.0.0.1:3111/health
+```
+
+```json
+{"status":"ok","sessions":0,"extensions":33,"tools":33}
+```
+
+`status: ok` and a non-zero extension count means discovery worked. Stop the server with `Ctrl+C`.
+
+**Real check** — go to your client and ask it something that needs an extension, e.g.
+
+> "Use the raybridge tool to list my todo-list items."
+
+The agent should name the extension and the tool (`{"tool_name": "...", "input": {}}`) and come back with actual data instead of an error.
+
+### Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `bun: command not found` | PATH not reloaded after install | Close and reopen the terminal; on Windows confirm `%USERPROFILE%\.bun\bin` is on PATH |
+| `Found 0 extensions` | Wrong extensions folder, or Raycast has no AI-tool extensions installed | See step 4; install at least one extension in Raycast first |
+| Client shows the server as `failed` / `connection closed` | Wrong path in `args`, or `bun` isn't visible to a GUI app | Use the absolute `bun.exe` path (Claude Desktop section above) |
+| Tools appear, but calls fail with a token error | Extension uses Raycast's own OAuth | Add your own token in `preferences.json` (step 6) |
+| Tools appear, but the extension "does nothing" | It's a UI-only extension — the tool only renders a List/Form | Check `WINDOWS_STATUS.md`; UI components are shimmed to no-ops by design |
+| Everything worked, then broke after a Raycast update | Extension layout changed | Re-run `bun run list`, then `git pull` |
+
+### Optional: HTTP transport
+
+For agents on another machine, or when a client only speaks HTTP, run the server as a service instead of stdio.
 
 **Start the server:**
 
@@ -297,7 +488,7 @@ Tool descriptions include per-tool documentation, parameter details, and any ext
 - **No interactive UI** — extensions that depend on rendering Lists, Forms, or other visual components to the user won't behave meaningfully
 - **No persistent LocalStorage** — shimmed as no-op on macOS; file-backed on Windows (`~/.config/raybridge/storage/`). Either way, state added inside the Raycast app isn't shared
 - **OAuth tokens are not refreshed** — expired tokens will cause failures until Raycast refreshes them
-- **Platform gaps** — macOS is the fully supported path (encrypted-DB token reads, Keychain). Windows is a working MVP: discovery, storage, clipboard, app listing and 162 tools smoke-tested, with OAuth handled through your own tokens. Some macOS-only extensions (AppleScript-based, `/Applications` scanners) don't work on Windows by design
+- **Platform gaps** — macOS is the fully supported path (encrypted-DB token reads, Keychain). Windows is a working MVP: on my machine it discovers 34 extensions and 184 tools, of which 23 extensions work out of the box, 6 need your own token, and 5 have macOS-only parts. Some macOS-only extensions (AppleScript-based, `/Applications` scanners) don't work on Windows by design
 - **Superseded on Pro** — if you have Raycast Pro, the official [Raycast MCP server](https://manual.raycast.com/ai/model-context-protocol#raycast-mcp-server) is native, supported, and better. This project exists for the free tier and for anyone who wants to see how the bridging works
 
 ## Support this project

@@ -1,6 +1,6 @@
 # RayBridge on Windows: status and workarounds
 
-_Last checked: 2026-10-03 against Raycast for Windows 2.5.3, Bun 1.4.2, Node 24._
+_Last checked: 2026-12-01 against Raycast for Windows, Bun 1.4.2, Node 24._
 
 ## Quick start
 
@@ -12,7 +12,7 @@ bun run start         # MCP over stdio (for Claude Code / Claude Desktop)
 bun run start:http    # MCP over HTTP on :3000 (the old MCP_HTTP=true form was macOS/Linux-only)
 ```
 
-Current result on my machine: **31 extensions, 162 tools registered** (1 disabled in `tools.json`).
+Current result on my machine: **34 extensions, 184 tools discovered** (`bun run list`: 23 `ok`, 6 `needs token`, 5 `mac-only parts`). With one extension disabled in `tools.json` the server registers **33 extensions / 181 tools**.
 
 ## What was wrong (and is now fixed)
 
